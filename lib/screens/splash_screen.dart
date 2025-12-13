@@ -151,6 +151,42 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
+                FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: Text(
+                    AppConstants.appName,
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8),
+                FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: Text(
+                    'Connect, Chat & Call',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.white.withOpacity(0.9),
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 48),
+                FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
