@@ -1,6 +1,10 @@
-import 'package:final_project_app/utils/constants.dart';
+import 'package:final_project_app/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 
+/// Full-width primary action button with a built-in loading state.
+///
+/// While [isLoading] is true the press handler is detached, which stops the
+/// double-submit that would otherwise create two accounts or two calls.
 class CustomButtons extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
@@ -12,6 +16,7 @@ class CustomButtons extends StatelessWidget {
   final IconData? icon;
   final bool isOutlined;
   final double borderRadius;
+
   const CustomButtons({
     super.key,
     required this.text,
@@ -23,103 +28,79 @@ class CustomButtons extends StatelessWidget {
     this.height,
     this.icon,
     this.isOutlined = false,
-    this.borderRadius = AppConstants.borderRadiusMedium,
+    this.borderRadius = AppTheme.radiusMedium,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(borderRadius),
+    );
+
+    final child = isLoading
+        ? SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                isOutlined ? scheme.primary : scheme.onPrimary,
+              ),
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 20),
+                const SizedBox(width: AppTheme.spaceS),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+
     return SizedBox(
       width: width ?? double.infinity,
-      height: height ?? 56,
-      child: isOutlined ? _buildOutlinedButton() : _buildFilledButton(),
-    );
-  }
-
-  Widget _buildFilledButton() {
-    return ElevatedButton(
-      onPressed: isLoading ? null : onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? AppConstants.primaryColor,
-        foregroundColor: textColor ?? Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-        ),
-        elevation: 2,
-        padding: EdgeInsets.symmetric(
-          vertical: AppConstants.paddingSmall,
-          horizontal: AppConstants.paddingMedium,
-        ),
-      ),
-      child: isLoading ? _buildLoadingIndicator() : _buildContent(),
-    );
-  }
-
-  Widget _buildOutlinedButton() {
-    return OutlinedButton(
-      onPressed: isLoading ? null : onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: backgroundColor ?? AppConstants.primaryColor,
-        side: BorderSide(
-          color: backgroundColor ?? AppConstants.primaryColor,
-          width: 2,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-        ),
-        elevation: 2,
-        padding: EdgeInsets.symmetric(
-          vertical: AppConstants.paddingSmall,
-          horizontal: AppConstants.paddingMedium,
-        ),
-      ),
-      child: isLoading
-          ? _buildLoadingIndicator(isOutlined: true)
-          : _buildContent(),
-    );
-  }
-
-  Widget _buildContent() {
-    if (icon != null) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 20),
-          SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-        ],
-      );
-    }
-    return Text(
-      text,
-      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-    );
-  }
-
-  Widget _buildLoadingIndicator({bool isOutlined = false}) {
-    return SizedBox(
-      height: 20,
-      width: 20,
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        valueColor: AlwaysStoppedAnimation<Color>(
-          isOutlined
-              ? (backgroundColor ?? AppConstants.primaryColor)
-              : (textColor ?? Colors.white),
-        ),
-      ),
+      height: height ?? 52,
+      child: isOutlined
+          ? OutlinedButton(
+              onPressed: isLoading ? null : onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: textColor ?? scheme.primary,
+                side: BorderSide(color: backgroundColor ?? scheme.primary),
+                shape: shape,
+              ),
+              child: child,
+            )
+          : FilledButton(
+              onPressed: isLoading ? null : onPressed,
+              style: FilledButton.styleFrom(
+                backgroundColor: backgroundColor,
+                foregroundColor: textColor,
+                shape: shape,
+              ),
+              child: child,
+            ),
     );
   }
 }
 
+/// Compact inline button, sized to its content.
 class CustomSmallButtons extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
   final bool isLoading;
   final Color? backgroundColor;
   final IconData? icon;
+
   const CustomSmallButtons({
     super.key,
     required this.text,
@@ -131,32 +112,25 @@ class CustomSmallButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ElevatedButton(
-        onPressed: isLoading ? null : onPressed,
-        child: isLoading
-            ? SizedBox(
-                height: 16,
-                width: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 16),
-                    SizedBox(width: 6),
-                  ],
-                  Text(
-                    text,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
+    return FilledButton.tonalIcon(
+      onPressed: isLoading ? null : onPressed,
+      icon: isLoading
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(icon ?? Icons.arrow_forward_rounded, size: 18),
+      label: Text(text),
+      style: FilledButton.styleFrom(
+        backgroundColor: backgroundColor,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spaceM,
+          vertical: AppTheme.spaceS + 2,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+        ),
       ),
     );
   }
@@ -168,6 +142,7 @@ class CustomTextButton extends StatelessWidget {
   final Color? textColor;
   final IconData? icon;
   final bool underline;
+
   const CustomTextButton({
     super.key,
     required this.text,
@@ -179,26 +154,77 @@ class CustomTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton(
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: textColor,
+        decoration: underline ? TextDecoration.underline : null,
+      ),
+    );
+
+    if (icon == null) {
+      return TextButton(onPressed: onPressed, child: label);
+    }
+    return TextButton.icon(
       onPressed: onPressed,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18, color: textColor ?? AppConstants.primaryColor),
-            SizedBox(width: 6),
-          ],
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 14,
-              color: textColor ?? AppConstants.primaryColor,
-              fontWeight: FontWeight.w600,
-              decoration: underline ? TextDecoration.underline : null,
+      icon: Icon(icon, size: 18, color: textColor),
+      label: label,
+    );
+  }
+}
+
+/// Round action button used for the call / message shortcuts on profiles.
+class CircleActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  const CircleActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onPressed,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = onPressed != null;
+    final accent = color ?? scheme.primary;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: enabled
+              ? accent.withValues(alpha: 0.14)
+              : scheme.surfaceContainerHighest,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: const CircleBorder(),
+            child: Padding(
+              padding: const EdgeInsets.all(AppTheme.spaceM),
+              child: Icon(
+                icon,
+                size: 24,
+                color: enabled ? accent : scheme.onSurfaceVariant,
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppTheme.spaceS),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: enabled ? scheme.onSurface : scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

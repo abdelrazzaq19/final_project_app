@@ -1,11 +1,10 @@
 import 'package:final_project_app/screens/auth/login_screen.dart';
 import 'package:final_project_app/screens/home/home_screen.dart';
 import 'package:final_project_app/services/auth_service.dart';
+import 'package:final_project_app/utils/app_theme.dart';
 import 'package:final_project_app/utils/constants.dart';
 import 'package:flutter/material.dart';
-import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
-import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
-import 'package:zego_zimkit/zego_zimkit.dart';
+import 'package:provider/provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -16,178 +15,147 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
-
-  final AuthService _authService = AuthService();
+  late final AnimationController _animationController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
     _setupAnimations();
-    _checkAuthState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkAuthState());
   }
 
   void _setupAnimations() {
     _animationController = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1200),
     );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _fadeAnimation = CurvedAnimation(
+      parent: _animationController,
+      curve: const Interval(0.0, 0.6, curve: Curves.easeIn),
+    );
+    _scaleAnimation = Tween<double>(begin: 0.7, end: 1.0).animate(
       CurvedAnimation(
         parent: _animationController,
-        curve: Interval(0.0, 0.6, curve: Curves.easeIn),
-      ),
-    );
-    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Interval(0.0, 0.6, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.7, curve: Curves.easeOutBack),
       ),
     );
     _animationController.forward();
   }
 
-  Future<void> _initializeZego(String userId, String userName) async {
-    try {
-      await ZIMKit().connectUser(id: userId, name: userName);
-
-      await ZegoUIKitPrebuiltCallInvitationService().init(
-        appID: AppConstants.zegoAppID,
-        appSign: AppConstants.zegoAppSign,
-        userID: userId,
-        userName: userName,
-        plugins: [ZegoUIKitSignalingPlugin()],
-      );
-      print('success');
-    } catch (e) {
-      print(e);
-    }
-  }
-
   Future<void> _checkAuthState() async {
-    await Future.delayed(Duration(milliseconds: 2000));
+    final authService = context.read<AuthService>();
 
-    if (!mounted) return;
+    // Give the intro animation time to play, but do the auth work in parallel
+    // so a signed-in user is not made to wait twice.
+    final splashDelay = Future<void>.delayed(
+      const Duration(milliseconds: 1400),
+    );
 
-    final currentUser = _authService.currentUser;
+    Widget destination = const LoginScreen();
 
-    if (currentUser != null) {
+    if (authService.currentUser != null) {
       try {
-        final userData = await _authService.getCurrentUserData();
-
-        if (userData != null && mounted) {
-          await _authService.updateUserOnlineStatus(userData.uid, true);
-
-          await _initializeZego(userData.uid, userData.name);
-
-          if (mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => HomeScreen()),
-            );
-          }
-        } else {
-          _navigateToLogin();
+        final userData = await authService.getCurrentUserData();
+        if (userData != null) {
+          await authService.updateUserOnlineStatus(userData.uid, true);
+          await authService.connectRealtime(userData);
+          destination = const HomeScreen();
         }
       } catch (e) {
-        _navigateToLogin();
+        debugPrint('Splash auth restore failed: $e');
       }
-    } else {
-      _navigateToLogin();
     }
-  }
 
-  void _navigateToLogin() {
-    if (mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => LoginScreen()),
-      );
-    }
+    await splashDelay;
+    if (!mounted) return;
+
+    // pushReplacement, not push: otherwise the back button lands the user on a
+    // splash screen that immediately re-navigates.
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (_, _, _) => destination,
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
   }
 
   @override
   void dispose() {
-    // TODO: implement dispose
     _animationController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(gradient: AppConstants.primaryGradient),
+        decoration: BoxDecoration(gradient: AppTheme.brandGradient(brightness)),
         child: SafeArea(
           child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: ScaleTransition(
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ScaleTransition(
                     scale: _scaleAnimation,
                     child: Container(
-                      width: 120,
-                      height: 120,
+                      width: 116,
+                      height: 116,
                       decoration: BoxDecoration(
                         color: Colors.white,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
-                            blurRadius: 20,
-                            offset: Offset(0, 10),
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
                           ),
                         ],
                       ),
-                      child: Icon(
-                        Icons.chat_bubble_outline,
-                        color: AppConstants.primaryColor,
-                        size: 60,
+                      child: const Icon(
+                        Icons.forum_rounded,
+                        color: AppTheme.seed,
+                        size: 56,
                       ),
                     ),
                   ),
-                ),
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: Text(
+                  const SizedBox(height: AppTheme.spaceL),
+                  const Text(
                     AppConstants.appName,
                     style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
-                      letterSpacing: 1.2,
+                      letterSpacing: -0.5,
                     ),
                   ),
-                ),
-                SizedBox(height: 8),
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: Text(
+                  const SizedBox(height: AppTheme.spaceS),
+                  Text(
                     'Connect, Chat & Call',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.white.withOpacity(0.9),
-                      letterSpacing: 0.5,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      letterSpacing: 0.4,
                     ),
                   ),
-                ),
-                SizedBox(height: 48),
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
+                  const SizedBox(height: 48),
+                  const SizedBox(
+                    width: 34,
+                    height: 34,
                     child: CircularProgressIndicator(
                       strokeWidth: 3,
                       valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

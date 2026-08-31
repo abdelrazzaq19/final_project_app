@@ -1,16 +1,26 @@
 import 'package:final_project_app/firebase_options.dart';
 import 'package:final_project_app/screens/splash_screen.dart';
+import 'package:final_project_app/services/auth_service.dart';
+import 'package:final_project_app/services/call_log_service.dart';
+import 'package:final_project_app/services/presence_service.dart';
+import 'package:final_project_app/services/settings_service.dart';
+import 'package:final_project_app/services/storage_service.dart';
+import 'package:final_project_app/utils/app_theme.dart';
 import 'package:final_project_app/utils/constants.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:zego_uikit/zego_uikit.dart';
 import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
 import 'package:zego_zimkit/zego_zimkit.dart';
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   await SystemChrome.setPreferredOrientations([
@@ -18,188 +28,67 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
+  // Settings are read before the first frame so the app opens straight into
+  // the user's chosen theme instead of flashing the wrong one.
+  final settings = await SettingsService.load();
+
+  await _initRealtimeSdk();
+
+  final authService = AuthService();
+  final presenceService = PresenceService(authService)..start();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        Provider.value(value: authService),
+        Provider.value(value: presenceService),
+        Provider(create: (_) => CallLogService()),
+        Provider(create: (_) => StorageService()),
+      ],
+      child: const MyApp(),
     ),
   );
+}
 
-  ZIMKit().init(
+/// Boots the Zego chat/call SDK.
+///
+/// Skipped entirely when credentials are missing so the app still opens; the
+/// UI shows an explanatory banner instead of failing on a blank screen.
+Future<void> _initRealtimeSdk() async {
+  if (!AppConstants.isZegoConfigured) {
+    debugPrint(AppConstants.zegoNotConfigured);
+    return;
+  }
+
+  await ZIMKit().init(
     appID: AppConstants.zegoAppID,
     appSign: AppConstants.zegoAppSign,
   );
-  final navigatorKey = GlobalKey<NavigatorState>();
 
   ZegoUIKitPrebuiltCallInvitationService().setNavigatorKey(navigatorKey);
 
-  ZegoUIKit().initLog().then((_) {
-    ZegoUIKitPrebuiltCallInvitationService().useSystemCallingUI([
-      ZegoUIKitSignalingPlugin(),
-    ]);
-  });
-
-  runApp(MyApp(navigatorKey: navigatorKey));
+  await ZegoUIKit().initLog();
+  ZegoUIKitPrebuiltCallInvitationService().useSystemCallingUI([
+    ZegoUIKitSignalingPlugin(),
+  ]);
 }
 
 class MyApp extends StatelessWidget {
-  final GlobalKey<NavigatorState> navigatorKey;
-  const MyApp({super.key, required this.navigatorKey});
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.watch<SettingsService>().themeMode;
+
     return MaterialApp(
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: AppConstants.appName,
-      theme: _buildTheme(),
-      home: SplashScreen(),
-    );
-  }
-
-  ThemeData _buildTheme() {
-    return ThemeData(
-      primaryColor: AppConstants.primaryColor,
-      scaffoldBackgroundColor: AppConstants.backgroundColor,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppConstants.primaryColor,
-        primary: AppConstants.primaryColor,
-        secondary: AppConstants.secondaryColor,
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: AppConstants.primaryColor,
-        elevation: 0,
-        centerTitle: true,
-        titleTextStyle: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-        ),
-        iconTheme: IconThemeData(color: Colors.white),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-        ),
-        color: AppConstants.cardColor,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppConstants.primaryColor,
-          foregroundColor: Colors.white,
-          elevation: 2,
-          padding: EdgeInsets.symmetric(
-            horizontal: AppConstants.paddingMedium,
-            vertical: AppConstants.paddingMedium,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(
-              AppConstants.borderRadiusMedium,
-            ),
-          ),
-          textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: AppConstants.primaryColor,
-          textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppConstants.primaryColor,
-          side: BorderSide(color: AppConstants.primaryColor, width: 2),
-          padding: EdgeInsets.symmetric(
-            vertical: AppConstants.paddingMedium,
-            horizontal: AppConstants.paddingMedium,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(
-              AppConstants.borderRadiusMedium,
-            ),
-          ),
-          textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.grey.shade100,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-          borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-          borderSide: BorderSide(color: AppConstants.primaryColor, width: 2),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-          borderSide: BorderSide(color: AppConstants.accentColor, width: 1),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-          borderSide: BorderSide(color: AppConstants.accentColor, width: 1),
-        ),
-        contentPadding: EdgeInsets.symmetric(
-          vertical: AppConstants.paddingMedium,
-          horizontal: AppConstants.paddingMedium,
-        ),
-      ),
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: Colors.white,
-        selectedItemColor: AppConstants.primaryColor,
-        unselectedItemColor: AppConstants.textSecondaryColor,
-        selectedLabelStyle: TextStyle(fontWeight: FontWeight.w600),
-        showSelectedLabels: true,
-        showUnselectedLabels: true,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
-      ),
-      dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadiusGeometry.circular(
-            AppConstants.borderRadiusLarge,
-          ),
-        ),
-        elevation: 8,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppConstants.primaryColor,
-        contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadiusGeometry.circular(
-            AppConstants.borderRadiusSmall,
-          ),
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: AppConstants.primaryColor,
-      ),
-      dividerTheme: DividerThemeData(
-        color: Colors.grey.shade300,
-        thickness: 1,
-        space: 1,
-      ),
-      iconTheme: IconThemeData(color: AppConstants.textSecondaryColor),
-      textTheme: TextTheme(
-        displayLarge: AppConstants.heading1,
-        displayMedium: AppConstants.heading2,
-        bodyLarge: AppConstants.bodyText,
-        bodyMedium: AppConstants.bodyTextSecondary,
-      ),
-      useMaterial3: true,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
+      home: const SplashScreen(),
     );
   }
 }
-
-
-// https://www.youtube.com/watch?v=SzWKXTGmV2U 30 menit 58 detik

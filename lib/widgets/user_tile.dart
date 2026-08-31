@@ -1,166 +1,125 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:final_project_app/models/user_model.dart';
+import 'package:final_project_app/utils/app_theme.dart';
 import 'package:final_project_app/utils/constants.dart';
+import 'package:final_project_app/widgets/user_avatar.dart';
 import 'package:flutter/material.dart';
 
 class UserTile extends StatelessWidget {
   final UserModel user;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final Widget? trailing;
   final bool showOnlineStatus;
   final bool showLastSeen;
+  final bool isFavorite;
+
   const UserTile({
     super.key,
     required this.user,
     required this.onTap,
+    this.onLongPress,
     this.trailing,
     this.showOnlineStatus = true,
     this.showLastSeen = true,
+    this.isFavorite = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.symmetric(
-        horizontal: AppConstants.borderRadiusMedium,
-        vertical: AppConstants.paddingSmall / 2,
-      ),
-      elevation: 0,
-      color: AppConstants.cardColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusGeometry.circular(
-          AppConstants.borderRadiusMedium,
-        ),
-        side: BorderSide(color: Colors.grey.shade200, width: 1),
-      ),
-      child: ListTile(
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: AppConstants.paddingMedium,
-          vertical: AppConstants.paddingSmall,
-        ),
-        leading: _buildAvatar(),
-        title: Text(
-          user.name,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: AppConstants.textPrimaryColor,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: _buildSubtitle(),
-        trailing:
-            trailing ??
-            Icon(Icons.chevron_right, color: AppConstants.textSecondaryColor),
-        onTap: onTap,
-      ),
-    );
-  }
+    final scheme = Theme.of(context).colorScheme;
 
-  Widget _buildAvatar() {
-    return Stack(
-      children: [
-        CircleAvatar(
-          radius: 28,
-          backgroundColor: AppConstants.primaryColor.withOpacity(0.1),
-          backgroundImage: user.photoUrl != null
-              ? CachedNetworkImageProvider(user.photoUrl!)
-              : null,
-          child: user.photoUrl == null
-              ? Text(
-                  user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: AppConstants.primaryColor,
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceM,
+        vertical: AppTheme.spaceXS,
+      ),
+      child: Material(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTheme.spaceM,
+              vertical: AppTheme.spaceS + 4,
+            ),
+            child: Row(
+              children: [
+                UserAvatar(
+                  name: user.name,
+                  photoUrl: user.photoUrl,
+                  size: 50,
+                  isOnline: user.isOnline,
+                  showPresence: showOnlineStatus,
+                ),
+                const SizedBox(width: AppTheme.spaceM - 2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              user.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (isFavorite) ...[
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: AppTheme.warning,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _subtitle(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: user.isOnline && showOnlineStatus
+                              ? AppTheme.success
+                              : scheme.onSurfaceVariant,
+                          fontWeight: user.isOnline && showOnlineStatus
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ],
                   ),
-                )
-              : null,
-        ),
-        if (showOnlineStatus)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(
-                color: user.isOnline ? Colors.green : Colors.grey,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-              ),
+                ),
+                const SizedBox(width: AppTheme.spaceS),
+                trailing ??
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ],
             ),
           ),
-      ],
-    );
-  }
-
-  Widget? _buildSubtitle() {
-    if (user.bio != null && user.bio!.isNotEmpty) {
-      return Text(
-        user.bio!,
-        style: TextStyle(fontSize: 14, color: AppConstants.textSecondaryColor),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-    }
-    if (showLastSeen && !user.isOnline && user.lastSeen != null) {
-      return Text(
-        'Last seen ${formatTimeStamp(user.lastSeen!)}',
-        style: TextStyle(fontSize: 12, color: AppConstants.textSecondaryColor),
-      );
-    }
-    if (user.isOnline) {
-      return Text(
-        'Online',
-        style: TextStyle(
-          color: Colors.green,
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
         ),
-      );
-    }
-    return Text(
-      user.email,
-      style: TextStyle(fontSize: 12, color: AppConstants.textSecondaryColor),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
-}
-
-class EmptyUserList extends StatelessWidget {
-  final String message;
-  final IconData icon;
-  const EmptyUserList({
-    super.key,
-    this.message = 'No users found',
-    this.icon = Icons.people_outline,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            icon,
-            size: 80,
-            color: AppConstants.textSecondaryColor.withOpacity(0.5),
-          ),
-          SizedBox(height: 16),
-          Text(
-            message,
-            style: TextStyle(
-              fontSize: 16,
-              color: AppConstants.textSecondaryColor.withOpacity(0.7),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
       ),
     );
+  }
+
+  String _subtitle() {
+    if (user.bio != null && user.bio!.trim().isNotEmpty) return user.bio!;
+    if (showOnlineStatus && user.isOnline) return 'Online';
+    if (showLastSeen && user.lastSeen != null) {
+      return 'Last seen ${formatTimeStamp(user.lastSeen!)}';
+    }
+    return user.email;
   }
 }

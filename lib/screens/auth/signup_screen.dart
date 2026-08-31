@@ -1,14 +1,12 @@
 import 'package:final_project_app/screens/auth/login_screen.dart';
 import 'package:final_project_app/screens/home/home_screen.dart';
 import 'package:final_project_app/services/auth_service.dart';
+import 'package:final_project_app/utils/app_theme.dart';
 import 'package:final_project_app/utils/constants.dart';
 import 'package:final_project_app/widgets/custom_buttons.dart';
 import 'package:final_project_app/widgets/custom_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
-import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
-import 'package:zego_zimkit/zego_zimkit.dart';
+import 'package:provider/provider.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -23,218 +21,224 @@ class _SignupScreenState extends State<SignupScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final AuthService _authService = AuthService();
   bool _isLoading = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Drives the live password-strength meter below the password field.
+    _passwordController.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
-    // TODO: implement dispose
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _nameController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _signUp() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-    });
+    if (!_formKey.currentState!.validate()) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+
+    final authService = context.read<AuthService>();
+
     try {
-      // ignore: non_constant_identifier_names
-      final UserModel = await _authService.signUp(
-        name: _nameController.text,
+      final user = await authService.signUp(
+        name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      if (UserModel != null) {
-        await ZIMKit().connectUser(id: UserModel.uid, name: UserModel.name);
-        await ZegoUIKitPrebuiltCallInvitationService().init(
-          appID: AppConstants.zegoAppID,
-          appSign: AppConstants.zegoAppSign,
-          userID: UserModel.uid,
-          userName: UserModel.name,
-          plugins: [ZegoUIKitSignalingPlugin()],
+
+      if (user != null) {
+        await authService.connectRealtime(user);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(AppConstants.signupSuccess),
+            backgroundColor: AppTheme.success,
+          ),
         );
-        Fluttertoast.showToast(
-          msg: AppConstants.signupSuccess,
-          backgroundColor: AppConstants.secondaryColor,
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
         );
-        if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => HomeScreen()),
-          );
-        }
+        return;
       }
     } catch (e) {
-      Fluttertoast.showToast(
-        msg: e.toString(),
-        backgroundColor: AppConstants.accentColor,
-        toastLength: Toast.LENGTH_LONG,
-      );
-    } finally {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: AppTheme.danger,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     }
+
+    if (mounted) setState(() => _isLoading = false);
   }
 
   void _navigateToLogin() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => LoginScreen()),
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(gradient: AppConstants.primaryGradient),
+        decoration: BoxDecoration(gradient: AppTheme.brandGradient(brightness)),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: EdgeInsets.all(AppConstants.paddingLarge),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 100,
-                      height: 100,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
-                            blurRadius: 20,
-                            offset: Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.chat_bubble_outline,
-                        size: 50,
-                        color: AppConstants.primaryColor,
-                      ),
-                    ),
-                    SizedBox(height: 24),
-                    Text(
-                      'Create Account',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Sign up to get started',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white.withOpacity(0.9),
-                      ),
-                    ),
-                    SizedBox(height: 40),
-                    Container(
-                      padding: EdgeInsets.all(AppConstants.paddingLarge),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          AppConstants.borderRadiusLarge,
+              padding: const EdgeInsets.all(AppTheme.spaceL),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.2),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 20,
-                            offset: Offset(0, 10),
-                          ),
-                        ],
+                        child: const Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 40,
+                          color: AppTheme.seed,
+                        ),
                       ),
-                      child: Column(
-                        children: [
-                          CustomTextField(
-                            controller: _nameController,
-                            hintText: 'Full Name',
-                            prefixIcon: Icons.person_outline,
-                            textCapitalization: TextCapitalization.words,
-                            validator: TextFieldValidators.name,
-                          ),
-                          SizedBox(height: 16),
-                          CustomTextField(
-                            controller: _emailController,
-                            hintText: 'Email',
-                            prefixIcon: Icons.email_outlined,
-                            keyboardType: TextInputType.emailAddress,
-                            validator: TextFieldValidators.email,
-                          ),
-                          SizedBox(height: 16),
-                          CustomTextField(
-                            controller: _passwordController,
-                            hintText: 'Password',
-                            prefixIcon: Icons.lock_outline,
-                            isPassword: true,
-                            validator: TextFieldValidators.password,
-                          ),
-                          SizedBox(height: 16),
-                          CustomTextField(
-                            controller: _confirmPasswordController,
-                            hintText: 'Confirm Password',
-                            prefixIcon: Icons.lock_outline,
-                            isPassword: true,
-                            validator: (value) =>
-                                TextFieldValidators.confirmPassword(
-                                  value,
-                                  _passwordController.text,
-                                ),
-                          ),
-                          SizedBox(height: 24),
-                          CustomButtons(
-                            text: 'Sign Up',
-                            onPressed: _signUp,
-                            isLoading: _isLoading,
-                          ),
-                          SizedBox(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Already have an account? ',
-                                style: TextStyle(
-                                  color: AppConstants.textSecondaryColor,
-                                ),
-                              ),
-                              CustomTextButton(
-                                text: 'Log In',
-                                onPressed: _navigateToLogin,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: 24),
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppConstants.paddingMedium,
-                      ),
-                      child: Text(
-                        'By signing up, you agree to our Terms of Service and Privacy Policy',
+                      const SizedBox(height: AppTheme.spaceL),
+                      const Text(
+                        'Create account',
                         style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withOpacity(0.8),
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: -0.5,
                         ),
-                        textAlign: TextAlign.center,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: AppTheme.spaceS),
+                      Text(
+                        'Join and start chatting today',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                      const SizedBox(height: AppTheme.spaceXL),
+                      Container(
+                        padding: const EdgeInsets.all(AppTheme.spaceL),
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusLarge,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.14),
+                              blurRadius: 28,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            CustomTextField(
+                              controller: _nameController,
+                              hintText: 'Full name',
+                              prefixIcon: Icons.person_outline,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              validator: TextFieldValidators.name,
+                            ),
+                            const SizedBox(height: AppTheme.spaceM),
+                            CustomTextField(
+                              controller: _emailController,
+                              hintText: 'Email',
+                              prefixIcon: Icons.email_outlined,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              validator: TextFieldValidators.email,
+                            ),
+                            const SizedBox(height: AppTheme.spaceM),
+                            CustomTextField(
+                              controller: _passwordController,
+                              hintText: 'Password',
+                              prefixIcon: Icons.lock_outline,
+                              isPassword: true,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.newPassword],
+                              validator: TextFieldValidators.password,
+                            ),
+                            const SizedBox(height: AppTheme.spaceS),
+                            PasswordStrengthMeter(
+                              password: _passwordController.text,
+                            ),
+                            const SizedBox(height: AppTheme.spaceM),
+                            CustomTextField(
+                              controller: _confirmPasswordController,
+                              hintText: 'Confirm password',
+                              prefixIcon: Icons.lock_reset_outlined,
+                              isPassword: true,
+                              textInputAction: TextInputAction.done,
+                              validator: (value) =>
+                                  TextFieldValidators.confirmPassword(
+                                    value,
+                                    _passwordController.text,
+                                  ),
+                              onSubmitted: (_) => _signUp(),
+                            ),
+                            const SizedBox(height: AppTheme.spaceL),
+                            CustomButtons(
+                              text: 'Create account',
+                              onPressed: _signUp,
+                              isLoading: _isLoading,
+                            ),
+                            const SizedBox(height: AppTheme.spaceS),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Already have an account?',
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                CustomTextButton(
+                                  text: 'Log in',
+                                  onPressed: _navigateToLogin,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
